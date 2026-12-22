@@ -91,6 +91,7 @@ const {
   staticHullFragment,
   weaponAnimationFragment,
   secondaryWeaponForesightFragment,
+  observationVisionBoneFragment,
   smokeLauncherBoneFragment,
   smokeLauncherShotBones
 } = require('../src/s2g/goh/vehicle-visual');
@@ -172,7 +173,9 @@ const {
   exhaustComponentProfile,
   placedExhaustOutlet,
   accessoryRigBinding,
-  secondaryWeaponPartProfile
+  secondaryWeaponPartProfile,
+  observationPartProfile,
+  observationLocalFrame
 } = require('../src/s2g/geometry/sprocket-accessories');
 const {
   extractBraceBlock,
@@ -217,6 +220,8 @@ const {
   sprocketCrewProfile,
   nativeCrewPlacementProfile,
   sprocketSecondaryWeaponProfile,
+  sprocketObservationProfile,
+  observationSensorDefinition,
   sprocketSmokeLauncherProfile,
   smokeScreenDefinition,
   engineSoundCatalog,
@@ -1966,6 +1971,89 @@ test('generates oriented foresight bones for Sprocket secondary weapons', () => 
   assert.ok(fragment.includes('0 1 0'));
   assert.ok(fragment.includes('10 20 30'));
   assert.ok(fragment.includes('5 -1 2'));
+});
+
+test('recognizes Sprocket viewport and cupola observation parts', () => {
+  const viewport = observationPartProfile({
+    tags: ['viewport'],
+    components: [{ type: 'viewport', info: { objectiveLensLocalPosition: [0, 0, 0.1] } }]
+  }, 'body');
+  const cupola = observationPartProfile({
+    tags: ['cupola', 'commander'],
+    components: [{ type: 'cupola', info: { objectiveLensPosition: [0, 0.1, 0] } }]
+  }, 'turret');
+  assert.strictEqual(viewport.vision, 'tank_main_mg');
+  assert.strictEqual(viewport.omnidirectional, false);
+  assert.strictEqual(cupola.vision, 'tank_around');
+  assert.strictEqual(cupola.omnidirectional, true);
+  assert.deepStrictEqual(observationLocalFrame(viewport), {
+    origin: [0, 0, 0.1],
+    forward: [0, 0, 1]
+  });
+});
+
+test('generates observation bones and assigns MG and cupola vision to crew', () => {
+  const accessories = { profile: { instances: [{
+    role: 'turret',
+    observation: {
+      index: 1,
+      kind: 'cupola',
+      bone: 's2g_cupola1_vision',
+      positionGem: [1, 2, 3],
+      forwardGem: [1, 0, 0]
+    }
+  }] } };
+  const fragment = observationVisionBoneFragment(accessories, 'turret');
+  assert.ok(fragment.includes('{bone "s2g_cupola1_vision"'));
+  assert.ok(fragment.includes('1 2 3'));
+  const crew = { assignments: [
+    { objectVuid: 1, sourceRole: 'driver', gohPlace: 'driver', sourcePositionM: [0, 0, 0] },
+    { objectVuid: 2, sourceRole: 'commander', gohPlace: 'commander', sourcePositionM: [1, 0, 0] },
+    { objectVuid: 3, sourceRole: 'gunner', gohPlace: 'gunner', sourcePositionM: [2, 0, 0] }
+  ] };
+  const visual = { sprocketAccessories: { instances: [{
+    objectVuid: 20,
+    partName: 'Cupola',
+    observation: {
+      index: 1,
+      kind: 'cupola',
+      bone: 's2g_cupola1_vision',
+      worldPositionM: [1, 0, 0]
+    }
+  }] } };
+  const secondaries = { weapons: [{
+    index: 1,
+    operable: true,
+    foresightBone: 'foresight_s2g_mgun1',
+    operator: { gohPlace: 'gunner' }
+  }] };
+  const profile = sprocketObservationProfile(visual, crew, secondaries);
+  assert.strictEqual(profile.primaryByPlace.get('commander').source, 'cupola');
+  assert.strictEqual(profile.primaryByPlace.get('gunner').source, 'machine_gun');
+  const sensor = observationSensorDefinition(profile);
+  assert.ok(sensor.includes('{vision "tank_around"}'));
+  assert.ok(sensor.includes('{vision "tank_main_mg"}'));
+  assert.ok(sensor.includes('{bone "foresight_s2g_mgun1"}'));
+});
+
+test('assigns a tagged driver viewport to the driver place', () => {
+  const crew = { assignments: [
+    { objectVuid: 1, sourceRole: 'driver', gohPlace: 'driver', sourcePositionM: [0, 0, 0] },
+    { objectVuid: 2, sourceRole: 'commander', gohPlace: 'commander', sourcePositionM: [0.1, 0, 0] }
+  ] };
+  const visual = { sprocketAccessories: { instances: [{
+    objectVuid: 30,
+    partName: 'Driver viewport',
+    observation: {
+      index: 1,
+      kind: 'viewport',
+      bone: 's2g_viewport1_vision',
+      worldPositionM: [0.1, 0, 0],
+      partTags: ['driver', 'viewport']
+    }
+  }] } };
+  const profile = sprocketObservationProfile(visual, crew, { weapons: [] });
+  assert.strictEqual(profile.primaryByPlace.get('driver').source, 'viewport');
 });
 
 test('summarizes armor from numeric strings and arrays', () => {

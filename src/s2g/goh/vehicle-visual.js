@@ -970,6 +970,34 @@ function secondaryWeaponForesightFragment(sprocketAccessories, role, positionOff
     .join('\n');
 }
 
+function observationVisionBoneFragment(sprocketAccessories, role, positionOffset = [0, 0, 0]) {
+  const instances = sprocketAccessories && sprocketAccessories.profile &&
+    sprocketAccessories.profile.instances || [];
+  return instances
+    .filter((instance) => instance.role === role && instance.observation)
+    .map((instance) => {
+      const observation = instance.observation;
+      const forward = normalizedDirection(observation.forwardGem);
+      const referenceUp = Math.abs(forward[2]) > 0.95 ? [0, 1, 0] : [0, 0, 1];
+      const right = normalizedDirection(crossProduct(referenceUp, forward));
+      const up = normalizedDirection(crossProduct(forward, right));
+      const position = observation.positionGem.map((value, axis) =>
+        Number(value) + Number(positionOffset[axis] || 0)
+      );
+      return [
+        `{bone "${observation.bone}"`,
+        '  {matrix34',
+        `    ${forward.join(' ')}`,
+        `    ${right.join(' ')}`,
+        `    ${up.join(' ')}`,
+        `    ${position.join(' ')}`,
+        '  }',
+        '}'
+      ].join('\n');
+    })
+    .join('\n');
+}
+
 function smokeLauncherInstances(sprocketAccessories) {
   return (sprocketAccessories && sprocketAccessories.profile &&
     sprocketAccessories.profile.instances || [])
@@ -1119,6 +1147,7 @@ function staticHullFragment(
     decals,
     '}',
     secondaryWeaponForesightFragment(sprocketAccessories, 'body', [0, 0, lift]),
+    observationVisionBoneFragment(sprocketAccessories, 'body', [0, 0, lift]),
     smokeLauncherBoneFragment(sprocketAccessories, 'body', [0, 0, lift])
   ].filter(Boolean).join('\n');
 }
@@ -1160,6 +1189,7 @@ function riggedHullFragment(
     volumeViewsForAsset(sprocketAccessories && sprocketAccessories.internalAssets.gun, '    '),
     spareArmorFragmentsForRole(sprocketAccessories, 'gun', '    '),
     secondaryWeaponForesightFragment(sprocketAccessories, 'gun'),
+    observationVisionBoneFragment(sprocketAccessories, 'gun'),
     smokeLauncherBoneFragment(sprocketAccessories, 'gun'),
     ...(sprocketTextures && sprocketTextures.instances || [])
       .filter((instance) => instance.role === 'gun')
@@ -1175,6 +1205,8 @@ function riggedHullFragment(
   const lift = Number(hullLiftGem) || 0;
   const bodySecondaryWeapons = secondaryWeaponForesightFragment(sprocketAccessories, 'body', [0, 0, lift]);
   const turretSecondaryWeapons = secondaryWeaponForesightFragment(sprocketAccessories, 'turret');
+  const bodyObservationBones = observationVisionBoneFragment(sprocketAccessories, 'body', [0, 0, lift]);
+  const turretObservationBones = observationVisionBoneFragment(sprocketAccessories, 'turret');
   const bodySmokeLaunchers = smokeLauncherBoneFragment(sprocketAccessories, 'body', [0, 0, lift]);
   const turretSmokeLaunchers = smokeLauncherBoneFragment(sprocketAccessories, 'turret');
   const bodyDecals = (sprocketTextures && sprocketTextures.instances || [])
@@ -1208,6 +1240,7 @@ function riggedHullFragment(
           spareArmorFragmentsForRole(sprocketAccessories, role, '  '),
           crewSeatBones && crewSeatBones.turretFragment(auxTurret.bone),
           secondaryWeaponForesightFragment(sprocketAccessories, role),
+          observationVisionBoneFragment(sprocketAccessories, role),
           smokeLauncherBoneFragment(sprocketAccessories, role),
           decals,
           '}'
@@ -1229,6 +1262,7 @@ function riggedHullFragment(
     bodyDecals && bodyDecals.split(/\r?\n/).map((line) => `  ${line}`).join('\n'),
     '}',
     bodySecondaryWeapons,
+    bodyObservationBones,
     bodySmokeLaunchers,
     '{bone revolute "turret"',
     '  {parameters "id=turret;"}',
@@ -1240,6 +1274,7 @@ function riggedHullFragment(
     turretInternals,
     crewSeatBones && crewSeatBones.turretFragment('turret'),
     turretSecondaryWeapons,
+    turretObservationBones,
     turretSmokeLaunchers,
     turretDecals,
     '  {bone revolute "gun_rot"',
@@ -1302,6 +1337,7 @@ function multiRiggedHullFragment(
         volumeViewsForAsset(sprocketAccessories && sprocketAccessories.internalAssets[gunRole], '    '),
         spareArmorFragmentsForRole(sprocketAccessories, gunRole, '    '),
         secondaryWeaponForesightFragment(sprocketAccessories, gunRole),
+        observationVisionBoneFragment(sprocketAccessories, gunRole),
         smokeLauncherBoneFragment(sprocketAccessories, gunRole),
         weapon ? `    {bone "${gun.modelBone}"` : null,
         weapon ? `      {parameters "id=${gun.modelBone};"}` : null,
@@ -1335,6 +1371,7 @@ function multiRiggedHullFragment(
       spareArmorFragmentsForRole(sprocketAccessories, turretRole, '  '),
       crewSeatBones && crewSeatBones.turretFragment(turret.bone),
       secondaryWeaponForesightFragment(sprocketAccessories, turretRole),
+      observationVisionBoneFragment(sprocketAccessories, turretRole),
       smokeLauncherBoneFragment(sprocketAccessories, turretRole),
       gunBlocks,
       '}'
@@ -1351,6 +1388,7 @@ function multiRiggedHullFragment(
     bodyDecals && bodyDecals.split(/\r?\n/).map((line) => `  ${line}`).join('\n'),
     '}',
     secondaryWeaponForesightFragment(sprocketAccessories, 'body', [0, 0, lift]),
+    observationVisionBoneFragment(sprocketAccessories, 'body', [0, 0, lift]),
     smokeLauncherBoneFragment(sprocketAccessories, 'body', [0, 0, lift]),
     turretBlocks
   ].filter(Boolean).join('\n');
@@ -2551,6 +2589,7 @@ module.exports = {
   smokePointsFromExhaustOutlets,
   damageEffectsFragment,
   secondaryWeaponForesightFragment,
+  observationVisionBoneFragment,
   smokeLauncherBoneFragment,
   smokeLauncherShotBones,
   validateVehicleVisual,

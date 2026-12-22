@@ -5,10 +5,7 @@ const path = require('path');
 const { parseEply } = require('../s2g/goh/eply');
 const { parseSdl, groupName, groups, positionalValues } = require('../s2g/goh/sdl-parser');
 
-// Keep the in-app preview useful for highly detailed Sprocket builds. Runtime
-// GEM meshes are still split below EPLY's 65,535-vertex per-file limit; this
-// budget only controls how much of the already valid staged vehicle WebGL loads.
-const MAX_PREVIEW_TRIANGLES = 500000;
+const MAX_PREVIEW_TRIANGLES = 260000;
 const MAX_PREVIEW_FILES = 320;
 
 function readJson(filePath) {

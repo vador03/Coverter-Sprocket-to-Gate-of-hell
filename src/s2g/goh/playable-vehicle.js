@@ -1382,73 +1382,6 @@ function sprocketSecondaryWeaponProfile(visual, crew) {
   };
 }
 
-function sprocketObservationProfile(visual, crew, secondaryWeapons) {
-  const instances = visual && visual.sprocketAccessories &&
-    visual.sprocketAccessories.instances || [];
-  const observations = instances
-    .filter((instance) => instance.observation)
-    .map((instance) => ({
-      objectVuid: instance.objectVuid,
-      partName: instance.partName,
-      ...instance.observation
-    }));
-  const assignments = crew && Array.isArray(crew.assignments) ? crew.assignments : [];
-  const occupiedPlaces = new Set(assignments.map((assignment) => assignment.gohPlace).filter(Boolean));
-  const commanderPlace = occupiedPlaces.has('commander') ? 'commander' : null;
-  const weaponVisors = (secondaryWeapons && secondaryWeapons.weapons || [])
-    .filter((weapon) => weapon.operable && weapon.operator && weapon.foresightBone)
-    .map((weapon) => ({
-      name: `s2g_mg_${weapon.index}`,
-      vision: 'tank_main_mg',
-      bone: weapon.foresightBone,
-      place: weapon.operator.gohPlace,
-      source: 'machine_gun'
-    }));
-  const componentVisors = observations.map((observation) => {
-    let place = null;
-    if (observation.kind === 'cupola') place = commanderPlace;
-    const tags = (observation.partTags || []).map((tag) => String(tag).trim().toLowerCase());
-    if (!place && observation.kind === 'viewport' && tags.includes('driver') && occupiedPlaces.has('driver')) {
-      place = 'driver';
-    }
-    if (!place) {
-      const candidates = assignments
-        .filter((assignment) => assignment.gohPlace && assignment.gohPlace !== 'driver')
-        .map((assignment) => ({
-          assignment,
-          distanceM: distance3(observation.worldPositionM, assignment.sourcePositionM)
-        }))
-        .sort((left, right) => left.distanceM - right.distanceM);
-      place = candidates[0] && candidates[0].assignment.gohPlace ||
-        (occupiedPlaces.has('driver') ? 'driver' : assignments[0] && assignments[0].gohPlace);
-    }
-    return {
-      name: `s2g_${observation.kind}_${observation.index}`,
-      vision: observation.kind === 'cupola' ? 'tank_around' : 'tank_main_mg',
-      bone: observation.bone,
-      place,
-      source: observation.kind
-    };
-  }).filter((visor) => visor.place && visor.bone);
-  const visors = [...componentVisors, ...weaponVisors];
-  const primaryByPlace = new Map();
-  for (const visor of visors) {
-    const current = primaryByPlace.get(visor.place);
-    const priority = visor.source === 'cupola' ? 0 : visor.source === 'machine_gun' ? 1 : 2;
-    if (!current || priority < current.priority) primaryByPlace.set(visor.place, { visor, priority });
-  }
-  return {
-    observations,
-    visors,
-    primaryByPlace: new Map([...primaryByPlace].map(([place, entry]) => [place, entry.visor]))
-  };
-}
-
-function observationSensorDefinition(observation) {
-  if (!observation || !Array.isArray(observation.visors) || !observation.visors.length) return '';
-  return `  {sensor\n${observation.visors.map((visor) => `    {visor "${visor.name}"\n      {vision "${visor.vision}"}\n      {bone "${visor.bone}"}\n    }`).join('\n')}\n  }`;
-}
-
 function crewOperatorForAssignment(assignment, sourcePositionM) {
   if (!assignment) return null;
   return {
@@ -2795,23 +2728,6 @@ function playableDefinition(ir, context) {
     ammunition: cannonAmmunition[index]
   })), crew), crew);
   ({ cannons, secondaryWeapons } = applyLinkedFireGroups(cannons, secondaryWeapons, context.loadoutOverrides || {}));
-  // Resolve vision only after linked-fire grouping, because grouping can move a
-  // secondary weapon to another final operator place.
-  const observation = sprocketObservationProfile(context.visual, crew, secondaryWeapons);
-  if (crewPlacement.enabled && observation.primaryByPlace.size) {
-    crewPlacement.placements = crewPlacement.placements.map((placement) => ({
-      ...placement,
-      visor: observation.primaryByPlace.has(placement.place)
-        ? observation.primaryByPlace.get(placement.place).name
-        : placement.visor
-    }));
-    for (const [place, visor] of observation.primaryByPlace) {
-      crewPlacement.text = crewPlacement.text.replace(
-        new RegExp(`(place\\(${escapeRegExp(place)}\\)[^\\n]*visor\\()[^)]+(\\))`, 'g'),
-        `$1${visor.name}$2`
-      );
-    }
-  }
   const mainAmmunition = cannonAmmunition[0] || null;
   const crewCount = crew.count;
   const massKg = Number(ir.physical.massKg);
@@ -2837,7 +2753,6 @@ function playableDefinition(ir, context) {
     crewPlacement,
     trackVisual,
     secondaryWeapons,
-    observation,
     smokeLaunchers,
     cannons,
     sharedMountCannons,
@@ -2864,8 +2779,6 @@ ${crewPlacement.enabled && crewPlacement.fileName ? `  {extension "${crewPlaceme
   {targetclass "${context.profile.target}"}
   {targetSelector "${targetSelector}"}
   {collider "${context.profile.collider}"}
-
-${observationSensorDefinition(observation)}
 
 ${crewPlacement.enabled ? crewPlacement.text : `  ("${crew.template}")`}
 
@@ -4072,8 +3985,6 @@ module.exports = {
   sprocketCrewProfile,
   nativeCrewPlacementProfile,
   sprocketSecondaryWeaponProfile,
-  sprocketObservationProfile,
-  observationSensorDefinition,
   sprocketSmokeLauncherProfile,
   smokeScreenDefinition,
   engineSoundCatalog,

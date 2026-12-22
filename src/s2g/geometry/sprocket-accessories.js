@@ -559,45 +559,13 @@ function secondaryWeaponProfileByKind(kind, role) {
   };
 }
 
-function observationPartProfile(part, role) {
-  const component = part && (part.components || []).find((entry) =>
-    entry && (entry.type === 'viewport' || entry.type === 'cupola')
-  );
-  if (!component) return null;
-  const kind = component.type === 'cupola' ? 'cupola' : 'viewport';
-  return {
-    kind,
-    rigRole: role,
-    vision: kind === 'cupola' ? 'tank_around' : 'tank_main_mg',
-    omnidirectional: kind === 'cupola',
-    componentInfo: component.info || {},
-    partTags: Array.isArray(part.tags) ? [...part.tags] : []
-  };
-}
-
-function placedPartAnchor(
-  node,
-  nodesById,
-  role,
-  rig,
-  gemScale,
-  unityEuler = false,
-  localOrigin = [0, 0, 0],
-  localForward = [0, 0, 1]
-) {
-  const originLocal = Array.isArray(localOrigin) && localOrigin.length >= 3
-    ? localOrigin.slice(0, 3).map(Number)
-    : [0, 0, 0];
-  const forwardLocal = normalize(Array.isArray(localForward) && localForward.length >= 3
-    ? localForward.slice(0, 3).map(Number)
-    : [0, 0, 1]);
-  const forwardPointLocal = originLocal.map((value, axis) => value + forwardLocal[axis]);
+function placedPartAnchor(node, nodesById, role, rig, gemScale, unityEuler = false) {
   if (isGunRole(role)) {
-    const gunOrigin = gunLocalPointFromNodeLocal(originLocal, node, nodesById, rig, gemScale, unityEuler);
-    const gunForward = gunLocalPointFromNodeLocal(forwardPointLocal, node, nodesById, rig, gemScale, unityEuler);
+    const gunOrigin = gunLocalPointFromNodeLocal([0, 0, 0], node, nodesById, rig, gemScale, unityEuler);
+    const gunForward = gunLocalPointFromNodeLocal([0, 0, 1], node, nodesById, rig, gemScale, unityEuler);
     if (gunOrigin && gunForward) {
       const worldTransformForDebug = unityEuler ? applyWorldTransformUnityEuler : applyWorldTransform;
-      const originForDebug = worldTransformForDebug(originLocal, node.objectVuid, nodesById);
+      const originForDebug = worldTransformForDebug([0, 0, 0], node.objectVuid, nodesById);
       return {
         worldPositionM: originForDebug,
         positionGem: gunOrigin.position,
@@ -607,8 +575,8 @@ function placedPartAnchor(
     }
   }
   const worldTransform = unityEuler ? applyWorldTransformUnityEuler : applyWorldTransform;
-  const origin = worldTransform(originLocal, node.objectVuid, nodesById);
-  const forwardPoint = worldTransform(forwardPointLocal, node.objectVuid, nodesById);
+  const origin = worldTransform([0, 0, 0], node.objectVuid, nodesById);
+  const forwardPoint = worldTransform([0, 0, 1], node.objectVuid, nodesById);
   const worldForward = normalize(subtract(forwardPoint, origin));
   const bodyPosition = sprocketToGem(origin, gemScale);
   const bodyForward = normalize([worldForward[2], -worldForward[0], worldForward[1]]);
@@ -617,19 +585,6 @@ function placedPartAnchor(
     worldPositionM: origin,
     positionGem: transformed.position,
     forwardGem: transformed.normal
-  };
-}
-
-function observationLocalFrame(observation) {
-  const info = observation && observation.componentInfo || {};
-  const objective = info.objectiveLensLocalPosition || info.objectiveLensPosition || [0, 0, 0];
-  const eyepiece = info.eyepieceLocalPosition || info.eyepiecePosition || null;
-  const forward = eyepiece
-    ? normalize(objective.slice(0, 3).map((value, axis) => Number(value) - Number(eyepiece[axis])))
-    : [0, 0, 1];
-  return {
-    origin: objective.slice(0, 3).map(Number),
-    forward: forward || [0, 0, 1]
   };
 }
 
@@ -1164,7 +1119,6 @@ function buildSprocketAccessoryAssets(ir, entityDirectory, options) {
   const internalInstances = [];
   const skipped = [];
   const secondaryWeaponAssets = [];
-  let observationIndex = 0;
   const extractionCache = new Map();
   const materialInspectionsByGuid = new Map();
   const materialAssetsByGuid = new Map();
@@ -1453,7 +1407,6 @@ function buildSprocketAccessoryAssets(ir, entityDirectory, options) {
     const fuelTank = (part.components || []).find((component) => component.type === 'fuelTank');
     const exhaust = exhaustComponentProfile(part);
     const secondaryWeapon = secondaryWeaponPartProfile(part, role);
-    const observation = observationPartProfile(part, role);
     const unityEuler = true;
     const targetMeshes = category === 'internal' ? internalMeshesByRole : meshesByRole;
     if (!targetMeshes[role]) targetMeshes[role] = [];
@@ -1594,21 +1547,7 @@ function buildSprocketAccessoryAssets(ir, entityDirectory, options) {
         mesh: local.mesh
       });
     }
-    const observationFrame = observation ? observationLocalFrame(observation) : null;
-    const observationAnchor = observation
-      ? placedPartAnchor(
-        node,
-        nodesById,
-        role,
-        binding.rig,
-        gemScale,
-        unityEuler,
-        observationFrame.origin,
-        observationFrame.forward
-      )
-      : null;
-    if (observationAnchor) observationIndex += 1;
-    if (convertedModels.length || fuelTank || exhaustOutlet || observationAnchor) (category === 'internal' ? internalInstances : instances).push({
+    if (convertedModels.length || fuelTank || exhaustOutlet) (category === 'internal' ? internalInstances : instances).push({
       objectVuid: node.objectVuid,
       parentVuid: node.parentVuid,
       partGuid: part.guid,
@@ -1626,14 +1565,6 @@ function buildSprocketAccessoryAssets(ir, entityDirectory, options) {
         cannonAttachment: surfaceAnchor.cannonAttachment || null
       },
       secondaryWeapon: secondaryWeapon ? { ...secondaryWeapon, ...weaponAnchor } : null,
-      observation: observationAnchor ? {
-        ...observation,
-        index: observationIndex,
-        bone: `s2g_${observation.kind}${observationIndex}_vision`,
-        worldPositionM: observationAnchor.worldPositionM,
-        positionGem: observationAnchor.positionGem,
-        forwardGem: observationAnchor.forwardGem
-      } : null,
       exhaust: exhaustOutlet,
       fuelTank: fuelTank ? {
         shape: Number(fuelTank.info && fuelTank.info.shape),
@@ -1796,8 +1727,6 @@ module.exports = {
   accessoryExportCategory,
   secondaryWeaponPartProfile,
   secondaryWeaponProfileByKind,
-  observationPartProfile,
-  observationLocalFrame,
   placedPartAnchor,
   exhaustComponentProfile,
   placedExhaustOutlet,

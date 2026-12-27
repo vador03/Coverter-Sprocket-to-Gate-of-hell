@@ -23,3 +23,10 @@ This portable distribution includes the following runtimes and tools:
 No Sprocket or Call to Arms - Gates of Hell game asset is included in this
 distribution. Game assets are read and extracted locally from installations
 owned by the user.
+
+
+=====================================
+Credit
+Vador03 - Main
+Trap_julie
+=====================================
